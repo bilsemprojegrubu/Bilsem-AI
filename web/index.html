@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bilsem AI</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#111;color:#eee;display:flex;flex-direction:column;align-items:center;margin:0;padding:24px}
+  #grid{display:grid;grid-template-columns:repeat(8,40px);gap:2px;touch-action:none;user-select:none}
+  .c{width:40px;height:40px;background:#222;border-radius:4px}
+  #bars{margin-top:20px;width:340px}
+  .r{display:flex;align-items:center;gap:8px;font-size:14px;margin:2px 0}
+  .r i{display:block;height:10px;background:#4ade80;border-radius:3px}
+  button{margin-top:12px;padding:8px 16px;border:0;border-radius:6px;background:#333;color:#eee;cursor:pointer}
+  #big{font-size:64px;margin:8px 0}
+</style>
+</head>
+<body>
+<h1>Rakam tanıyan yapay zekâ</h1>
+<p>Kutulara çiz (8×8). Model tarayıcıda çalışır.</p>
+<div id="grid"></div>
+<button id="clear">Temizle</button>
+<div id="big">–</div>
+<div id="bars"></div>
+<script>
+const N = 8, cells = new Array(N * N).fill(0);
+const grid = document.getElementById('grid'), bars = document.getElementById('bars');
+let M = null;
+fetch('model.json').then(r => r.json()).then(m => { M = m; predict(); });
+
+const el = cells.map((_, i) => {
+  const d = document.createElement('div'); d.className = 'c'; d.dataset.i = i; grid.append(d); return d;
+});
+function paint(i, v) { cells[i] = v; const g = 34 + v * 221; el[i].style.background = `rgb(${g},${g},${g})`; }
+function brush(i) {
+  paint(i, 1);
+  const x = i % N, y = (i / N) | 0;
+  for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+    const nx = x + dx, ny = y + dy;
+    if (nx >= 0 && nx < N && ny >= 0 && ny < N && cells[ny * N + nx] < .5) paint(ny * N + nx, .5);
+  }
+}
+let down = false;
+const hit = e => { const t = document.elementFromPoint(e.clientX, e.clientY); if (t && t.dataset.i) { brush(+t.dataset.i); predict(); } };
+grid.addEventListener('pointerdown', e => { down = true; hit(e); });
+addEventListener('pointermove', e => down && hit(e));
+addEventListener('pointerup', () => down = false);
+document.getElementById('clear').onclick = () => { cells.forEach((_, i) => paint(i, 0)); predict(); };
+
+function predict() {
+  if (!M) return;
+  const h = M.b1.map((b, j) => Math.max(0, b + cells.reduce((s, v, i) => s + v * M.W1[i][j], 0)));
+  const z = M.b2.map((b, k) => b + h.reduce((s, v, j) => s + v * M.W2[j][k], 0));
+  const mx = Math.max(...z), e = z.map(v => Math.exp(v - mx)), s = e.reduce((a, b) => a + b), p = e.map(v => v / s);
+  const any = cells.some(v => v > 0);
+  document.getElementById('big').textContent = any ? p.indexOf(Math.max(...p)) : '–';
+  bars.innerHTML = p.map((v, k) => `<div class="r"><b>${k}</b><i style="width:${v * 280}px"></i>${(v * 100).toFixed(0)}%</div>`).join('');
+}
+predict();
+</script>
+</body>
+</html>
